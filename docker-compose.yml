@@ -160,9 +160,14 @@ services:
         condition: service_healthy
       frontend:
         condition: service_healthy
+    # Host ports come from PROXY_HTTP_PORT / PROXY_HTTPS_PORT (default 80/443).
+    # Both accept an optional bind address, e.g. "127.0.0.1:8443". Behind an
+    # external TLS proxy (HAProxy in prod): DOMAIN=:80 makes Caddy plain HTTP
+    # only, so publish PROXY_HTTP_PORT (e.g. 8080) and bind PROXY_HTTPS_PORT
+    # to loopback since nothing listens on 443 in that mode.
     ports:
-      - "80:80"
-      - "443:443"
+      - "${PROXY_HTTP_PORT:-80}:80"
+      - "${PROXY_HTTPS_PORT:-443}:443"
     environment:
       DOMAIN: ${DOMAIN:-localhost}
     volumes:

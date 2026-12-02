@@ -30,7 +30,7 @@ On our side :
 
 1. Phase 2, Entra ID backend. Replace `DevLogin` in `AuthController.cs` with the Entra login/callback and JIT provisioning described in Phase 2 below. Blocked until IT creates the app registration.
 2. Finish Phase 5 auth. The login page becomes a "Sign in with Microsoft" button pointing to `/api/auth/entra/login`, and the "Sign in" button in `retro/join/[code]` goes there too (it goes to `/auth/login` today). Do this after step 1.
-3. Delete `docker-compose.override.yml`. It was committed by mistake and remaps the proxy to 8080/8443, so anyone running `docker compose up` from the repo gets the wrong ports.
+3. ~~Delete `docker-compose.override.yml`.~~ Done 2026-12-02. Proxy ports are now set with `PROXY_HTTP_PORT` / `PROXY_HTTPS_PORT` in `.env`.
 4. Rotate the Jira OAuth client secret. What looks like the real ID and secret are committed in `backend/.env.example`, replace them with placeholders.
 5. Phase 7, full test pass on the Docker stack (see Phase 7 below). Budget it as a "first integration", not a QA pass, since only login, guest login and Quick Retro were tried. The Entra checks wait on step 1.
 6. Once the domain is known, update the Jira redirect URI in the Atlassian developer console and in `JIRA_REDIRECT_URI`.
@@ -41,7 +41,7 @@ On our side :
 Needed from IT/Ops :
 
 - The Entra app registration : single-tenant, redirect URI `https://<host>/api/auth/entra/callback`, `response_mode=form_post`, scopes `openid profile email`. We need the tenant ID, client ID and a client secret (or a cert).
-- A host, a hostname and DNS. Caddy gets the TLS cert by itself as long as 80/443 are reachable.
+- A host, a hostname and DNS. Ops puts it behind their HAProxy, which does HTTPS and HSTS. On our side that means `DOMAIN=:80` (Caddy plain HTTP), `PROXY_HTTP_PORT=8080`, `PROXY_HTTPS_PORT=127.0.0.1:8443`, and HAProxy needs a long `timeout tunnel` for the `/hub/live` WebSocket.
 - The production `.env` (see `.env.example` at the root) : Postgres passwords, `JWT_SIGNING_SECRET`, `ENCRYPTION_KEY`, Entra, Jira and OpenAI values, `APP_PUBLIC_ORIGIN` and `DOMAIN`.
 - A Jenkins job that deploys on merge to `master`.
 - Monitoring on container health and disk space, with alerts.
@@ -50,7 +50,7 @@ Needed from IT/Ops :
 ### How to pick this up
 
 - Read this section first, then the phase sections below and `docs/architecture/selfhost-migration.md`. The phase sections are the original plan from before the pause, so when they disagree with this section, this section wins.
-- Run it locally : copy `.env.example` to `.env`, run `docker compose up -d --build`, open `https://localhost` and use "Continue with test account". If 80/443 are already taken (Amilia's haproxy for example), stop the other stack first or remap the ports locally without committing it.
+- Run it locally : copy `.env.example` to `.env`, run `docker compose up -d --build`, open `https://localhost` and use "Continue with test account". If 80/443 are already taken (Amilia's haproxy for example), set `PROXY_HTTP_PORT` / `PROXY_HTTPS_PORT` in your `.env` (e.g. 8080/8443) and open `https://localhost:8443`.
 - Ship a new version : on the VPN, run `scripts/build-and-push.ps1`, then ops runs `docker compose pull` and `docker compose up -d`.
 
 ## Locked-in decisions (from scoping conversation)

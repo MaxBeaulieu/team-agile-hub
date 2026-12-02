@@ -16,7 +16,10 @@
 # HTTPS is mandatory, not optional, for the Entra flow specifically). If
 # DOMAIN is left as `localhost` (the .env.example default), Caddy
 # automatically falls back to an internally-issued self-signed cert instead
-# — no config change needed either way.
+# — no config change needed either way. If DOMAIN is `:80`, Caddy serves
+# plain HTTP only with no TLS at all, for when an external proxy (HAProxy in
+# prod) terminates TLS in front of it. That proxy then owns HTTPS/HSTS and
+# needs a long tunnel timeout for /hub/* (see the timeout note below).
 #
 # WebSocket upgrade for the SignalR hub is handled automatically by
 # `reverse_proxy` — it forwards the `Connection: Upgrade` handshake with no
