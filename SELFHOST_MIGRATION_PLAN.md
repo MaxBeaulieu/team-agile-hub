@@ -6,28 +6,52 @@ guest auth) and Realtime, and the frontend/backend both running as our own
 Docker containers alongside the database — no managed platform left in the
 stack.
 
-## Current status — paused 2026-09-01, resume here
+## Current status (updated 2026-12-02)
 
-Work is **paused mid-Phase-5** to check in on usage before continuing, not because of any blocker. All three teammates (`selfhost-architect`, `selfhost-developer`, `selfhost-deploy-manager`) are stopped and idle with clean, documented stopping points — nothing is mid-edit or in an inconsistent state.
+The app is now called Command Center (renamed 2026-09-02). Only the Docker project name, the image names and the JWT issuer/audience were renamed. The repo, folder, package names, C# namespaces and the rest of this doc still say team-agile-hub.
 
-**Done:**
-- **Phase 0–1** (foundations + schema) — complete. `AppDbContext`, all entity configs, the `users` table, all 23 CHECK constraints restored (including new ones on all 11 enum columns), one consolidated `InitialSchema` migration. See `docs/architecture/selfhost-migration.md` §3 for the full design.
-- **Phase 3** (data-access rewrite) — complete. All 16 controllers + 2 services converted off `sb.Db.From<T>()` onto EF Core; `supabase-csharp` package removed entirely; `SupabaseService.cs` deleted.
-- **Phase 4** (SignalR realtime, backend) — complete. `LiveHub`, presence (retro-only, server-derived), the full endpoint→topic broadcast map wired across the 5 controllers that need it.
-- **Phase 5, realtime half** (frontend) — ~95% done. `@microsoft/signalr` added, `lib/live.ts` hub client written, `use-retro-roster.ts` rewritten to consume server-side presence, all 4 subscribing pages (retro/quickretro/blockers/poker) swapped onto `useLiveTopic`. Caught and fixed a real bug along the way: `quickretro`'s old channel name would never have received invalidations post-migration, since quick retros and sprint retros share one topic family.
-- **Phase 6** (Docker infra) — complete. `docker-compose.yml`, both Dockerfiles, `Caddyfile`, `.env.example` files, the Postgres app-role init script. Never verified with an actual `docker build`/`docker compose up` — nobody in this pipeline has had Docker available (see risk note below).
+Supabase is completely gone from the code and the stack runs in Docker against a real Postgres. What's missing is real sign-in (Entra ID, waiting on IT), the ops side of hosting it, and a full test pass. For now, login goes through one fixed test account.
 
-**Blocked, not started:**
-- **Phase 2** (Entra ID auth) — blocked on the org's Entra app registration (single-tenant, redirect URI `https://<host>/api/auth/entra/callback`, `response_mode=form_post`, scopes `openid profile email`). User was talking to the infra team about this as of the pause.
-- **Phase 5, auth half** (frontend login/signup pages, `proxy.ts`, `lib/api.ts` token source) — deliberately held back since it depends on Phase 2's backend endpoints existing. Don't start this before Phase 2 lands.
+### What's done
 
-**The one loose thread to resolve first when resuming:** `lib/live.ts`'s hub connection auth and URL are an open design question the developer sent to the architect and never got answered before the pause — accessTokenFactory vs. cookie-only, and a relative vs. `NEXT_PUBLIC_API_URL`-prefixed hub URL. Marked with a TODO comment in the file. This is the very next thing to unblock to finish Phase 5's realtime half.
+- Phase 0-1 (foundations + schema) : done. See `docs/architecture/selfhost-migration.md` §3.
+- Phase 3 (data access) : done. All controllers are on EF Core and `supabase-csharp` is removed.
+- Phase 4 (SignalR realtime, backend) : done.
+- Phase 5, realtime half : done. The `lib/live.ts` question is settled : relative `/hub/live` URL (same origin behind Caddy) and `accessTokenFactory`, since a WebSocket handshake can't send an auth header. The backend reads the token from the `access_token` query param on `/hub/*`.
+- Phase 5, auth half : done except for Entra. `@supabase/*` and `lib/supabase/` are deleted, `lib/auth.ts`, `lib/auth-server.ts`, `proxy.ts` and `lib/api.ts` use our own JWT session, and the signup and callback pages are gone. The login page signs everyone in as a fixed test account through `POST /api/auth/dev-login` (`AuthController.cs`). Guest login (`POST /api/auth/guest`) is the real thing.
+- Phase 6 (Docker) : built and run locally. Bugs fixed along the way : CRLF line endings in `postgres/init/01-create-app-role.sh`, `Program.cs` now runs `Database.Migrate()` at startup, and the frontend calls `/api/*` relative instead of falling back to `localhost:5000`.
+- First run against Postgres : the migration applies (28 tables) and test login, guest login and Quick Retro work end to end. This only partly closes the "never ran against Postgres" risk from `docs/architecture/selfhost-migration.md` §3.10, the other features were never walked through.
+- `/` redirects to `/quickretro` for now, since Quick Retro is the only feature we're launching with. The old home page is commented out in `frontend/src/app/page.tsx`.
+- Images are pushed to `docker-registry.ao1.amilia.com` (`command-center-backend` and `command-center-frontend`, tag `latest`, last push 2026-09-16) with `scripts/build-and-push.ps1` (`-Tag` for a version). You need to be on the VPN for the registry to resolve.
 
-**Standing accepted risk, not yet closed:** task #15 — the entire backend (schema, all 242 converted call sites, SignalR) has never executed against a real Postgres. Nobody on the team has had Docker/psql access. The enum-converter risk *is* closed (unit-tested with no DB needed, 38/38 passing), but LINQ translation correctness, constraint enforcement, migration-applies, and FK/index materialization are all still unverified. This is recorded in `docs/architecture/selfhost-migration.md` §3.10 with an explicit instruction: **Phase 7 must be budgeted as "first integration," not "validation"** — expect a cluster of failures surfacing together, not a routine QA pass. Resolving this earlier (the moment anyone has a reachable Postgres — a native install or a free-tier cloud instance both work, no Docker required) would meaningfully de-risk the rest of the migration.
+### What's left
 
-**Remaining phases**, in the order they'll actually happen: finish Phase 5's loose thread → Phase 2 (once Entra registration lands) → Phase 5 auth half → Phase 7 (validation — first real run against Postgres) → Phase 8 (cutover: DNS, decommission Vercel/Fly.io/Supabase).
+On our side :
 
-**To resume:** tell the lead session "resume the self-host migration" (or similar) and point at this section. The three teammates can be re-engaged with their existing context via `SendMessage` to their names (`selfhost-architect`, `selfhost-developer`, `selfhost-deploy-manager`) rather than re-spawned from scratch, if this same session is still around; otherwise a fresh session will need to re-read this doc plus `docs/architecture/selfhost-migration.md` before restarting the team.
+1. Phase 2, Entra ID backend. Replace `DevLogin` in `AuthController.cs` with the Entra login/callback and JIT provisioning described in Phase 2 below. Blocked until IT creates the app registration.
+2. Finish Phase 5 auth. The login page becomes a "Sign in with Microsoft" button pointing to `/api/auth/entra/login`, and the "Sign in" button in `retro/join/[code]` goes there too (it goes to `/auth/login` today). Do this after step 1.
+3. Delete `docker-compose.override.yml`. It was committed by mistake and remaps the proxy to 8080/8443, so anyone running `docker compose up` from the repo gets the wrong ports.
+4. Rotate the Jira OAuth client secret. What looks like the real ID and secret are committed in `backend/.env.example`, replace them with placeholders.
+5. Phase 7, full test pass on the Docker stack (see Phase 7 below). Budget it as a "first integration", not a QA pass, since only login, guest login and Quick Retro were tried. The Entra checks wait on step 1.
+6. Once the domain is known, update the Jira redirect URI in the Atlassian developer console and in `JIRA_REDIRECT_URI`.
+7. Phase 8 cleanup : delete the `supabase/` folder, remove the Supabase/Vercel/Fly.io parts of `README.md`, then delete the Vercel, Fly.io and Supabase projects and revoke their keys. No data migration needed, nobody used the app yet.
+8. Host hardening (firewall, key-only SSH, OS updates). The plan has it on us, unless IT/Ops has a standard they'd rather we follow.
+9. Optional : finish the rename to command-center (repo, folder, packages, namespaces, docs).
+
+Needed from IT/Ops :
+
+- The Entra app registration : single-tenant, redirect URI `https://<host>/api/auth/entra/callback`, `response_mode=form_post`, scopes `openid profile email`. We need the tenant ID, client ID and a client secret (or a cert).
+- A host, a hostname and DNS. Caddy gets the TLS cert by itself as long as 80/443 are reachable.
+- The production `.env` (see `.env.example` at the root) : Postgres passwords, `JWT_SIGNING_SECRET`, `ENCRYPTION_KEY`, Entra, Jira and OpenAI values, `APP_PUBLIC_ORIGIN` and `DOMAIN`.
+- A Jenkins job that deploys on merge to `master`.
+- Monitoring on container health and disk space, with alerts.
+- Backups : still deliberately not built. We need to decide when to add them, before any real team data lands in it.
+
+### How to pick this up
+
+- Read this section first, then the phase sections below and `docs/architecture/selfhost-migration.md`. The phase sections are the original plan from before the pause, so when they disagree with this section, this section wins.
+- Run it locally : copy `.env.example` to `.env`, run `docker compose up -d --build`, open `https://localhost` and use "Continue with test account". If 80/443 are already taken (Amilia's haproxy for example), stop the other stack first or remap the ports locally without committing it.
+- Ship a new version : on the VPN, run `scripts/build-and-push.ps1`, then ops runs `docker compose pull` and `docker compose up -d`.
 
 ## Locked-in decisions (from scoping conversation)
 
