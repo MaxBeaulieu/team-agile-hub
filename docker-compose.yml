@@ -36,6 +36,11 @@ name: command-center
 
 services:
   postgres:
+    # Local/dev database only. Started when COMPOSE_PROFILES includes
+    # `local-db` (the default in .env.example). In prod the backend uses the
+    # DevOps-managed server instead: leave COMPOSE_PROFILES empty and point
+    # POSTGRES_HOST / POSTGRES_PORT at it.
+    profiles: ["local-db"]
     image: postgres:17
     restart: unless-stopped
     environment:
@@ -71,15 +76,18 @@ services:
       # `service_healthy`, not just "started" — the backend runs EF Core
       # migrations at startup and needs Postgres genuinely ready to accept
       # connections, not merely the container having started.
+      # `required: false` so the backend still starts when the `local-db`
+      # profile is off and Postgres is external (needs Compose 2.20+).
       postgres:
         condition: service_healthy
+        required: false
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       # HTTP only inside the container — TLS terminates at Caddy, Kestrel
       # never serves HTTPS here. Set explicitly rather than relying on the
       # base image's default.
       ASPNETCORE_HTTP_PORTS: "8080"
-      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_APP_USER};Password=${POSTGRES_APP_PASSWORD}"
+      ConnectionStrings__DefaultConnection: "Host=${POSTGRES_HOST:-postgres};Port=${POSTGRES_PORT:-5432};Database=${POSTGRES_DB};Username=${POSTGRES_APP_USER};Password=${POSTGRES_APP_PASSWORD}"
       Jwt__SigningSecret: ${JWT_SIGNING_SECRET}
       Jwt__Issuer: command-center
       Jwt__Audience: command-center

@@ -44,10 +44,11 @@ Needed from IT/Ops :
 
 - The Entra app registration : single-tenant, redirect URI `https://<host>/api/auth/entra/callback`, `response_mode=form_post`, scopes `openid profile email`. We need the tenant ID, client ID and a client secret (or a cert).
 - A host, a hostname and DNS. Ops puts it behind their HAProxy, which does HTTPS and HSTS. On our side that means `DOMAIN=:80` (Caddy plain HTTP), `PROXY_HTTP_PORT=8080`, `PROXY_HTTPS_PORT=127.0.0.1:8443`, and HAProxy needs a long `timeout tunnel` for the `/hub/live` WebSocket.
-- The production `.env` (see `.env.example` at the root) : Postgres passwords, `JWT_SIGNING_SECRET`, `ENCRYPTION_KEY`, Entra, Jira and OpenAI values, `APP_PUBLIC_ORIGIN` and `DOMAIN`.
+- The database : ops gave us a Postgres server, `ao1-command-center-db-001:5432` (DB and user `command_center`, see `HANDOFF.md`). In prod the bundled `postgres` container is off (`COMPOSE_PROFILES` empty) and the backend points to it with `POSTGRES_HOST` / `POSTGRES_PORT`.
+- The production `.env` (see `.env.example` at the root) : DB host and app user password, `JWT_SIGNING_SECRET`, `ENCRYPTION_KEY`, Entra, Jira and OpenAI values, `APP_PUBLIC_ORIGIN` and `DOMAIN`.
 - A Jenkins job that deploys on merge to `master`.
 - Monitoring on container health and disk space, with alerts.
-- Backups : still deliberately not built. We need to decide when to add them, before any real team data lands in it.
+- Backups : ask ops whether `ao1-command-center-db-001` is backed up, before any real team data lands in it.
 
 ### How to pick this up
 
