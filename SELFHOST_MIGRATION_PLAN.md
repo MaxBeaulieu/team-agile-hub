@@ -8,6 +8,8 @@ stack.
 
 ## Current status (updated 2026-12-02)
 
+Taking over the project? Start with `HANDOFF.md` : current state, what's left, and the deployment details for DevOps.
+
 The app is now called Command Center (renamed 2026-09-02). Only the Docker project name, the image names and the JWT issuer/audience were renamed. The repo, folder, package names, C# namespaces and the rest of this doc still say team-agile-hub.
 
 Supabase is completely gone from the code and the stack runs in Docker against a real Postgres. What's missing is real sign-in (Entra ID, waiting on IT), the ops side of hosting it, and a full test pass. For now, login goes through one fixed test account.
